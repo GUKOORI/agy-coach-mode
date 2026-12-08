@@ -3,14 +3,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "\"C:/Users/KOORI/AppData/Roaming/Antigravity/bin/agy-node.cmd\" scripts/hook-runner.mjs",
+        "command": "node scripts/hook-runner.mjs",
         "timeout": 8
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "\"C:/Users/KOORI/AppData/Roaming/Antigravity/bin/agy-node.cmd\" scripts/hook-runner.mjs",
+        "command": "node scripts/hook-runner.mjs",
         "timeout": 8
       }
     ],
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Users/KOORI/AppData/Roaming/Antigravity/bin/agy-node.cmd\" scripts/hook-runner.mjs",
+            "command": "node scripts/hook-runner.mjs",
             "timeout": 8
           }
         ]

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { CoachStore } from '../lib/store.mjs';
 import { renderCoachStateBlock } from '../lib/host-adapter.mjs';
 import { createCoachGuard } from '../upstream/guard.js';
@@ -36,6 +38,68 @@ function getWorkspaceCwd(payload) {
   return process.cwd();
 }
 
+function detectRecentUploadedImages(payload, sess) {
+  const found = [];
+  const seen = new Set();
+
+  // 1. Check explicit attachments on hook payload if provided by host
+  const rawAtts = payload?.attachments || payload?.userAttachments || [];
+  if (Array.isArray(rawAtts)) {
+    for (const att of rawAtts) {
+      const id = String(att?.id || att?.name || path.basename(String(att?.path || '')) || '').trim();
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        found.push({ id, mediaType: att?.mediaType || 'image/png', bytes: Number(att?.bytes) || 1 });
+      }
+    }
+  }
+
+  // 2. Scan artifactDirectoryPath/.user_uploaded for newly uploaded images since last session update
+  const artDir = payload?.artifactDirectoryPath;
+  if (typeof artDir === 'string' && artDir.trim()) {
+    const uploadDir = path.join(artDir, '.user_uploaded');
+    try {
+      if (fs.existsSync(uploadDir)) {
+        const sinceMs = Math.max(
+          Date.now() - 120_000,
+          sess?.updatedAt ? Date.parse(sess.updatedAt) - 5000 : 0,
+        );
+        const alreadyRecorded = new Set();
+        for (const ev of sess?.events || []) {
+          if (ev?.type === 'user/message' && Array.isArray(ev?.data?.content)) {
+            for (const b of ev.data.content) {
+              if (b?.attachment?.attachmentId) alreadyRecorded.add(b.attachment.attachmentId);
+            }
+          }
+        }
+        const files = fs.readdirSync(uploadDir)
+          .filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f))
+          .map((f) => {
+            const full = path.join(uploadDir, f);
+            const st = fs.statSync(full);
+            return { name: f, mtimeMs: st.mtimeMs, size: st.size };
+          })
+          .filter((f) => f.mtimeMs >= sinceMs && !alreadyRecorded.has(f.name))
+          .sort((a, b) => a.mtimeMs - b.mtimeMs);
+
+        for (const f of files) {
+          if (!seen.has(f.name)) {
+            seen.add(f.name);
+            const ext = path.extname(f.name).toLowerCase();
+            const mediaType = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+              : ext === '.webp' ? 'image/webp' : 'image/png';
+            found.push({ id: f.name, mediaType, bytes: f.size || 1 });
+          }
+        }
+      }
+    } catch {
+      // Ignore scan errors
+    }
+  }
+
+  return found;
+}
+
 function handleSessionStart(store, payload) {
   const cid = payload?.conversationId || '';
   if (cid) store.touchCurrentSession(cid, getWorkspaceCwd(payload));
@@ -70,8 +134,10 @@ function handlePreInvocation(store, payload) {
     return {};
   }
 
-  if (lastUserInput) {
-    store.recordUserMessage(cid, lastUserInput, false);
+  const sess = store.loadSession(cid);
+  const mediaAttachments = detectRecentUploadedImages(payload, sess);
+  if (lastUserInput || mediaAttachments.length > 0) {
+    store.recordUserMessage(cid, lastUserInput, mediaAttachments);
   }
 
   const { block } = renderCoachStateBlock(store, cid);

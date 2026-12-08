@@ -1,9 +1,9 @@
 {
   "mcpServers": {
     "coach-mode": {
-      "command": "C:/Users/KOORI/AppData/Roaming/Antigravity/bin/agy-node.cmd",
+      "command": "node",
       "args": [
-        "C:/Users/KOORI/.gemini/config/plugins/agy-coach-mode/mcp/server.mjs"
+        "${PLUGIN_ROOT}/mcp/server.mjs"
       ]
     }
   }
