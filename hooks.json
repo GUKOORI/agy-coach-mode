@@ -1,30 +1,30 @@
-{
-  "agy-coach-mode": {
-    "SessionStart": [
-      {
-        "type": "command",
-        "command": "node scripts/hook-runner.mjs",
-        "timeout": 8
-      }
-    ],
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "node scripts/hook-runner.mjs",
-        "timeout": 8
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch|read_file|view_file",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node scripts/hook-runner.mjs",
-            "timeout": 8
-          }
-        ]
-      }
-    ]
-  }
+﻿{
+    "agy-coach-mode":  {
+                           "SessionStart":  [
+                                                {
+                                                    "type":  "command",
+                                                    "command":  "if exist \"%APPDATA%\\Antigravity\\bin\\agy-node.cmd\" (\"%APPDATA%\\Antigravity\\bin\\agy-node.cmd\" scripts/hook-runner.mjs) else (node scripts/hook-runner.mjs)",
+                                                    "timeout":  8
+                                                }
+                                            ],
+                           "PreInvocation":  [
+                                                 {
+                                                     "type":  "command",
+                                                     "command":  "if exist \"%APPDATA%\\Antigravity\\bin\\agy-node.cmd\" (\"%APPDATA%\\Antigravity\\bin\\agy-node.cmd\" scripts/hook-runner.mjs) else (node scripts/hook-runner.mjs)",
+                                                     "timeout":  8
+                                                 }
+                                             ],
+                           "PreToolUse":  [
+                                              {
+                                                  "matcher":  "write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch|read_file|view_file",
+                                                  "hooks":  [
+                                                                {
+                                                                    "type":  "command",
+                                                                    "command":  "if exist \"%APPDATA%\\Antigravity\\bin\\agy-node.cmd\" (\"%APPDATA%\\Antigravity\\bin\\agy-node.cmd\" scripts/hook-runner.mjs) else (node scripts/hook-runner.mjs)",
+                                                                    "timeout":  8
+                                                                }
+                                                            ]
+                                              }
+                                          ]
+                       }
 }

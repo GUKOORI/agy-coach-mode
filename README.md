@@ -1,5 +1,7 @@
 # 教练模式 · Coach Mode for Antigravity (`agy-coach-mode`)
 
+**简体中文** | [English](README.en.md)
+
 > 让 AI 带你**自己动手**学会一个工具，而不是替你做完。
 
 本插件将 [slimeball2026/DSH-Coach-mode](https://github.com/slimeball2026/DSH-Coach-mode)（MIT 开源）的**纯 JS 状态机核心** 1:1 移植到了 **Google Antigravity** 插件体系中，并通过 Antigravity 原生 **MCP Server + 生命周期 Hooks + Sidecar 侧边栏面板** 实现：
