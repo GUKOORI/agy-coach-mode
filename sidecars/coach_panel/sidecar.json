@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["server.mjs"],
+  "restart_policy": "always",
+  "display_name": "教练模式",
+  "description": "反向 Agent 教练模式控制台：一键开启/关闭当前会话教练模式、全局紧急熔断开关、实时步骤进度与核查状态看板。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "教练模式",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "教练模式"
+      }
+    ]
+  }
+}

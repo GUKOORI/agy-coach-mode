@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>教练模式 · Coach Mode</title>
+  <style>
+    :root {
+      --bg: #13151a;
+      --card: #1c2028;
+      --border: #2c3240;
+      --text: #eef1f7;
+      --muted: #94a0b8;
+      --accent: #6aa9ff;
+      --ok: #38c97a;
+      --warn: #f5b942;
+      --danger: #f05a5a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge.on { background: rgba(56, 201, 122, 0.18); color: var(--ok); border: 1px solid rgba(56, 201, 122, 0.4); }
+    .badge.off { background: rgba(148, 160, 184, 0.15); color: var(--muted); border: 1px solid var(--border); }
+    .badge.killed { background: rgba(240, 90, 90, 0.18); color: var(--danger); border: 1px solid rgba(240, 90, 90, 0.45); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #252b36;
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    button:hover { filter: brightness(1.12); }
+    button.primary { background: #2667ff; border-color: #3f7bff; color: #fff; flex: 1; }
+    button.success { background: #1f8a52; border-color: #2fb36c; color: #fff; flex: 1; }
+    button.danger { background: #b92b2b; border-color: #e04848; color: #fff; width: 100%; }
+    button.ghost { background: transparent; color: var(--muted); }
+    .kv {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 4px 8px;
+      font-size: 12px;
+    }
+    .k { color: var(--muted); }
+    .v { color: var(--text); word-break: break-word; }
+    .progress-bar {
+      height: 7px;
+      background: #262c38;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 4px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #4b8bff, #38c97a);
+      transition: width 0.25s ease;
+    }
+    .step-box {
+      background: #161920;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      margin-top: 8px;
+    }
+    .switch-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+    .tip {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">🎓 教练模式控制台</div>
+    <span id="statusBadge" class="badge off">已关闭</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">双保险总开关</div>
+    <div class="btn-row" style="margin-bottom:8px;">
+      <button id="toggleSessionBtn" class="primary" onclick="toggleSession()">开启当前会话教练模式</button>
+      <button class="ghost" onclick="resetSession()">重置进度</button>
+    </div>
+    <button id="globalKillBtn" class="danger" onclick="toggleGlobalKill()">🛑 全局紧急熔断：立刻关闭全部教练模式</button>
+    <div class="tip">口令逃生：对话中直接说「关闭教练模式」或 `/coach off`，钩子会在模型运行前直接物理关闭开关。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">当前学习进度</div>
+    <div class="kv">
+      <div class="k">会话 ID</div><div class="v" id="sid">-</div>
+      <div class="k">当前阶段</div><div class="v" id="phase">-</div>
+      <div class="k">学习工具</div><div class="v" id="toolName">-</div>
+      <div class="k">学习目标</div><div class="v" id="goal">-</div>
+      <div class="k">支撑等级</div><div class="v" id="support">-</div>
+      <div class="k">本步失败</div><div class="v" id="fails">0</div>
+    </div>
+    <div class="progress-bar"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
+    <div class="tip" id="progressText">尚未建立计划</div>
+    <div id="stepBox" class="step-box" style="display:none;">
+      <div style="font-weight:700;margin-bottom:4px;" id="curSection"></div>
+      <div id="curGoal"></div>
+      <div class="tip" id="curStd"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">核查与安全设置</div>
+    <div class="switch-line">
+      <span>允许窗口截图核查（screenshot）</span>
+      <input type="checkbox" id="chkShot" onchange="toggleShot()" />
+    </div>
+    <div class="tip">默认关闭；文件写守卫（PreToolUse）仅在教练模式开启时拦阻 AI 代改文件。</div>
+  </div>
+
+  <script>
+    let latest = null;
+    const SUPPORT_LABEL = { 1: '1 级 · 放手', 2: '2 级 · 给要点', 3: '3 级 · 手把手' };
+
+    async function api(path, body) {
+      const opts = body === undefined
+        ? { method: 'GET' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+      const res = await fetch(path, opts);
+      return await res.json();
+    }
+
+    function render(data) {
+      latest = data;
+      const badge = document.getElementById('statusBadge');
+      const toggleBtn = document.getElementById('toggleSessionBtn');
+      const killBtn = document.getElementById('globalKillBtn');
+
+      if (data.settings.globalDisabled) {
+        badge.className = 'badge killed';
+        badge.textContent = '已全局熔断';
+        killBtn.textContent = '✅ 解除全局熔断（恢复允许开启）';
+        killBtn.className = 'success';
+      } else if (data.active) {
+        badge.className = 'badge on';
+        badge.textContent = '教练模式运行中';
+        killBtn.textContent = '🛑 全局紧急熔断：立刻关闭全部教练模式';
+        killBtn.className = 'danger';
+      } else {
+        badge.className = 'badge off';
+        badge.textContent = '正常猫猫模式（已关闭）';
+        killBtn.textContent = '🛑 全局紧急熔断：立刻关闭全部教练模式';
+        killBtn.className = 'danger';
+      }
+
+      if (data.session.enabled) {
+        toggleBtn.textContent = '关闭当前会话教练模式';
+        toggleBtn.className = 'ghost';
+      } else {
+        toggleBtn.textContent = '开启当前会话教练模式';
+        toggleBtn.className = 'primary';
+      }
+
+      document.getElementById('sid').textContent = (data.session.id || '-').slice(0, 12);
+      document.getElementById('phase').textContent = `${data.state.phaseLabel} (${data.state.phase})`;
+      document.getElementById('toolName').textContent = data.state.toolName || '未设定';
+      document.getElementById('goal').textContent = data.state.currentGoal || data.state.originalGoal || '未设定';
+      document.getElementById('support').textContent = SUPPORT_LABEL[data.state.supportLevel] || '自动';
+      document.getElementById('fails').textContent = String(data.state.failureCount || 0);
+      document.getElementById('chkShot').checked = Boolean(data.settings.screenshotEnabled);
+
+      const total = data.state.totalSteps || 0;
+      const done = (data.state.completedSteps || 0) + (data.state.skippedSteps || 0);
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      document.getElementById('progressFill').style.width = `${pct}%`;
+      document.getElementById('progressText').textContent = total > 0
+        ? `进度 ${done}/${total} 步（已完成 ${data.state.completedSteps}，跳过 ${data.state.skippedSteps}）`
+        : '尚未建立学习计划';
+
+      const box = document.getElementById('stepBox');
+      if (data.state.currentStep) {
+        box.style.display = 'block';
+        document.getElementById('curSection').textContent = `【${data.state.currentSection}】第 ${data.state.stepIndex + 1} 步`;
+        document.getElementById('curGoal').textContent = data.state.currentStep.goal;
+        document.getElementById('curStd').textContent = `合格标准：${data.state.currentStep.standard}`;
+      } else {
+        box.style.display = 'none';
+      }
+    }
+
+    async function refresh() {
+      try {
+        const data = await api('/api/state');
+        if (data && data.ok) render(data);
+      } catch {}
+    }
+
+    async function toggleSession() {
+      if (!latest) return;
+      const data = await api('/api/toggle', { enabled: !latest.session.enabled });
+      if (data && data.ok) render(data);
+    }
+
+    async function toggleGlobalKill() {
+      if (!latest) return;
+      const data = await api('/api/global-kill', { globalDisabled: !latest.settings.globalDisabled });
+      if (data && data.ok) render(data);
+    }
+
+    async function toggleShot() {
+      const checked = document.getElementById('chkShot').checked;
+      const data = await api('/api/settings', { screenshotEnabled: checked });
+      if (data && data.ok) render(data);
+    }
+
+    async function resetSession() {
+      const data = await api('/api/reset', {});
+      if (data && data.ok) render(data);
+    }
+
+    refresh();
+    setInterval(refresh, 2500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "agy-coach-mode",
+  "displayName": "教练模式 · Coach Mode",
+  "version": "1.0.0",
+  "description": "反向 Agent 教练模式（1:1 移植自 DSH-Coach-mode）：一次只给一步、强制取证核查、硬拦截 AI 代改文件，内置按会话开关、口令逃生舱与侧边栏全局熔断面板，平时默认关闭零侵入。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "开启教练模式，我想自己动手学 Git 基础操作",
+    "查看当前教练模式进度与开关状态",
+    "关闭教练模式，切回正常猫猫模式"
+  ]
+}
