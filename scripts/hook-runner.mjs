@@ -11,11 +11,14 @@ const WRITE_TOOL_NAMES = new Set([
   'multi_replace_file_content',
   'write_to_file',
   'apply_patch',
+  'multi_edit',
+  'create_file',
+  'patch_file',
 ]);
 
 const READ_TOOL_NAMES = new Set(['read_file', 'view_file']);
 
-const ESCAPE_OFF_RE = /^(退出|关闭|停止|取消|解除)教练模式|\/coach[\s_-]?off\b|关闭教练/i;
+const ESCAPE_OFF_RE = /(退出|关闭|停止|取消|解除)\s*教练(模式)?|恢复正常(猫猫)?模式|\/coach[\s_-]?off\b|\bcoach[\s_-]?mode[\s_-]?off\b|\bturn\s+off\s+coach\s+mode\b/i;
 
 function readStdin() {
   return new Promise((resolve) => {
@@ -113,7 +116,7 @@ function handlePreInvocation(store, payload) {
 
   const lastUserInput = String(payload?.lastUserInput || '').trim();
 
-  // 硬逃生舱：用户一说“退出/关闭教练模式”或 `/coach off`，在模型运行前直接物理关闭开关
+  // 硬逃生舱：用户一说“退出/关闭教练模式 / 恢复正常模式”或 `/coach off`，在模型运行前直接物理关闭开关
   if (cid && lastUserInput && ESCAPE_OFF_RE.test(lastUserInput)) {
     const sess = store.loadSession(cid);
     if (sess.enabled) {
@@ -150,6 +153,12 @@ function handlePreInvocation(store, payload) {
   };
 }
 
+function mapWriteToolName(tname) {
+  if (tname === 'apply_patch') return 'apply_patch';
+  if (tname.includes('edit') || tname.includes('replace') || tname.includes('patch')) return 'edit';
+  return 'write';
+}
+
 function handlePreToolUse(store, payload) {
   const cid = payload?.conversationId || '';
   if (!cid || !store.isCoachActive(cid)) {
@@ -158,13 +167,14 @@ function handlePreToolUse(store, payload) {
 
   const tc = payload?.toolCall || {};
   const tname = String(tc.name || '');
-  const targs = (tc.args && typeof tc.args === 'object') ? tc.args : {};
+  const rawArgs = tc.args ?? tc.arguments ?? tc.input;
+  const targs = (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) ? rawArgs : {};
   const settings = store.getSettings();
   const guard = createCoachGuard({ notesDir: settings.notesDir });
   const cwd = getWorkspaceCwd(payload);
 
   if (WRITE_TOOL_NAMES.has(tname)) {
-    const mapped = tname.includes('edit') || tname.includes('replace') ? 'edit' : 'write';
+    const mapped = mapWriteToolName(tname);
     const reason = guard({
       name: mapped,
       arguments: targs,
@@ -179,7 +189,9 @@ function handlePreToolUse(store, payload) {
   }
 
   if (READ_TOOL_NAMES.has(tname)) {
-    const filePath = String(targs.Path || targs.AbsolutePath || targs.file_path || '');
+    const filePath = String(
+      targs.Path || targs.path || targs.AbsolutePath || targs.file_path || targs.TargetFile || '',
+    );
     const reason = guard({
       name: 'read',
       arguments: { file_path: filePath },
@@ -200,7 +212,8 @@ async function main() {
   const raw = await readStdin();
   let payload = {};
   try {
-    payload = raw.trim() ? JSON.parse(raw) : {};
+    const parsed = raw.trim() ? JSON.parse(raw) : {};
+    payload = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     payload = {};
   }

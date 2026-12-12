@@ -7,6 +7,10 @@ import {
   renderCoachStateBlock,
 } from '../lib/host-adapter.mjs';
 
+const SERVER_VERSION = '1.1.0';
+const PROTOCOL_VERSION = '2024-11-05';
+const VALID_TOGGLE_ACTIONS = new Set(['on', 'off', 'status', 'reset']);
+
 const store = new CoachStore();
 
 const TOGGLE_TOOL = {
@@ -47,7 +51,17 @@ function send(msg) {
 }
 
 async function handleToggle(args = {}) {
-  const action = String(args.action || 'status');
+  const action = args.action === undefined ? 'status' : String(args.action);
+  if (!VALID_TOGGLE_ACTIONS.has(action)) {
+    return {
+      content: [{
+        type: 'text',
+        text: `无效的 action 参数：${JSON.stringify(args.action)}（仅支持 on / off / status / reset）。`,
+      }],
+      isError: true,
+    };
+  }
+
   const sid = store.resolveSessionId(args.session_id);
   if (typeof args.screenshot_enabled === 'boolean') {
     store.updateSettings({ screenshotEnabled: args.screenshot_enabled });
@@ -116,11 +130,20 @@ async function handleToggle(args = {}) {
 }
 
 async function handleCallTool(name, args = {}) {
-  if (name === 'coach_mode_toggle') {
-    return await handleToggle(args);
+  if (typeof name !== 'string' || !name.trim()) {
+    return {
+      content: [{ type: 'text', text: '教练模式错误：缺少有效的工具名称。' }],
+      isError: true,
+    };
   }
 
-  const sid = store.resolveSessionId(args?.session_id);
+  const safeArgs = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+
+  if (name === 'coach_mode_toggle') {
+    return await handleToggle(safeArgs);
+  }
+
+  const sid = store.resolveSessionId(safeArgs.session_id);
   if (!store.isCoachActive(sid)) {
     const settings = store.getSettings();
     const why = settings.globalDisabled
@@ -135,25 +158,37 @@ async function handleCallTool(name, args = {}) {
     };
   }
 
-  const cleanArgs = { ...(args || {}) };
+  const cleanArgs = { ...safeArgs };
   delete cleanArgs.session_id;
   const res = await executeUpstreamCoachTool(store, sid, name, cleanArgs);
   return { content: res.content };
 }
 
-const rl = readline.createInterface({ input: process.stdin, terminal: false });
-
-rl.on('line', async (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
-  let req;
-  try {
-    req = JSON.parse(trimmed);
-  } catch {
+async function handleRequest(req) {
+  if (!req || typeof req !== 'object' || Array.isArray(req)) {
+    send({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32600, message: 'Invalid Request' },
+    });
     return;
   }
+
   const { id, method, params } = req;
-  if (method === 'notifications/initialized' || id === undefined) return;
+
+  // JSON-RPC notifications (no id, or notifications/*) must not receive a response
+  if (id === undefined || (typeof method === 'string' && method.startsWith('notifications/'))) {
+    return;
+  }
+
+  if (typeof method !== 'string' || !method) {
+    send({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32600, message: 'Invalid Request: missing method' },
+    });
+    return;
+  }
 
   try {
     if (method === 'initialize') {
@@ -161,9 +196,9 @@ rl.on('line', async (line) => {
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: '2024-11-05',
+          protocolVersion: PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: 'agy-coach-mode', version: '1.0.0' },
+          serverInfo: { name: 'agy-coach-mode', version: SERVER_VERSION },
         },
       });
     } else if (method === 'tools/list') {
@@ -174,16 +209,58 @@ rl.on('line', async (line) => {
     } else if (method === 'ping') {
       send({ jsonrpc: '2.0', id, result: {} });
     } else {
-      send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } });
+      send({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      });
     }
   } catch (err) {
-    send({
-      jsonrpc: '2.0',
-      id,
-      result: {
-        content: [{ type: 'text', text: `教练模式错误：${err?.message || String(err)}` }],
-        isError: true,
-      },
-    });
+    if (method === 'tools/call') {
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: `教练模式错误：${err?.message || String(err)}` }],
+          isError: true,
+        },
+      });
+    } else {
+      send({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32603, message: err?.message || 'Internal error' },
+      });
+    }
   }
+}
+
+let queue = Promise.resolve();
+const rl = readline.createInterface({ input: process.stdin, terminal: false });
+
+rl.on('line', (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  queue = queue.then(async () => {
+    let req;
+    try {
+      req = JSON.parse(trimmed);
+    } catch {
+      send({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error' },
+      });
+      return;
+    }
+    await handleRequest(req);
+  }).catch(() => {
+    // Keep queue alive across unexpected failures
+  });
+});
+
+rl.on('close', () => {
+  queue.finally(() => {
+    process.exit(0);
+  });
 });

@@ -6,267 +6,983 @@
   <title>教练模式 · Coach Mode</title>
   <style>
     :root {
-      --bg: #13151a;
-      --card: #1c2028;
-      --border: #2c3240;
-      --text: #eef1f7;
-      --muted: #94a0b8;
-      --accent: #6aa9ff;
-      --ok: #38c97a;
-      --warn: #f5b942;
-      --danger: #f05a5a;
+      --bg: #0e1117;
+      --bg-grad: radial-gradient(circle at top right, rgba(99, 148, 255, 0.14), transparent 52%),
+                 radial-gradient(circle at bottom left, rgba(56, 201, 122, 0.08), transparent 46%);
+      --card: rgba(24, 29, 39, 0.84);
+      --card-solid: #181d27;
+      --card-inner: rgba(15, 19, 27, 0.85);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #eef2f9;
+      --muted: #93a1ba;
+      --dim: #64748b;
+      --accent: #63a4ff;
+      --accent-bg: rgba(99, 164, 255, 0.14);
+      --ok: #38d385;
+      --ok-bg: rgba(56, 211, 133, 0.14);
+      --warn: #f5bd41;
+      --warn-bg: rgba(245, 189, 65, 0.14);
+      --danger: #f56565;
+      --danger-bg: rgba(245, 101, 101, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      padding: 14px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
+      padding: 12px;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      background-color: var(--bg);
+      background-image: var(--bg-grad);
       color: var(--text);
-      font-size: 13px;
+      font-size: 12.5px;
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
-    .header {
+
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 12px;
+      gap: 8px;
+      padding: 2px 2px 4px;
     }
-    .title {
-      font-size: 15px;
-      font-weight: 700;
+
+    .brand {
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
     }
-    .badge {
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #2563eb, #38d385);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 999px;
       font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
-    .badge.on { background: rgba(56, 201, 122, 0.18); color: var(--ok); border: 1px solid rgba(56, 201, 122, 0.4); }
-    .badge.off { background: rgba(148, 160, 184, 0.15); color: var(--muted); border: 1px solid var(--border); }
-    .badge.killed { background: rgba(240, 90, 90, 0.18); color: var(--danger); border: 1px solid rgba(240, 90, 90, 0.45); }
+
+    .conn-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--dim);
+    }
+
+    .conn-pill.online { color: var(--ok); border-color: rgba(56, 211, 133, 0.3); }
+    .conn-pill.online .conn-dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+    .conn-pill.offline { color: var(--danger); border-color: rgba(245, 101, 101, 0.35); }
+    .conn-pill.offline .conn-dot { background: var(--danger); }
+
+    /* Live status banner */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--card);
+      backdrop-filter: blur(12px);
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .status-banner.active {
+      border-color: rgba(56, 211, 133, 0.42);
+      background: linear-gradient(135deg, rgba(56, 211, 133, 0.14), rgba(24, 29, 39, 0.88));
+    }
+    .status-banner.paused {
+      border-color: rgba(245, 189, 65, 0.45);
+      background: linear-gradient(135deg, rgba(245, 189, 65, 0.14), rgba(24, 29, 39, 0.88));
+    }
+    .status-banner.killed {
+      border-color: rgba(245, 101, 101, 0.5);
+      background: linear-gradient(135deg, rgba(245, 101, 101, 0.18), rgba(24, 29, 39, 0.9));
+    }
+
+    .status-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .status-heading {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--dim);
+      flex-shrink: 0;
+    }
+    .status-banner.active .pulse-dot {
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(56, 211, 133, 0.2);
+    }
+    .status-banner.paused .pulse-dot {
+      background: var(--warn);
+      box-shadow: 0 0 0 3px rgba(245, 189, 65, 0.2);
+    }
+    .status-banner.killed .pulse-dot {
+      background: var(--danger);
+      box-shadow: 0 0 0 3px rgba(245, 101, 101, 0.25);
+    }
+
+    .status-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
     .card {
       background: var(--card);
+      backdrop-filter: blur(12px);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: var(--radius);
       padding: 12px;
-      margin-bottom: 10px;
     }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+
     .card-title {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       color: var(--muted);
-      margin-bottom: 8px;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.06em;
     }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(56, 211, 133, 0.35); }
+    .pill.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(245, 189, 65, 0.35); }
+    .pill.danger { color: var(--danger); background: var(--danger-bg); border-color: rgba(245, 101, 101, 0.35); }
+    .pill.accent { color: var(--accent); background: var(--accent-bg); border-color: rgba(99, 164, 255, 0.35); }
+
+    .session-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .session-select {
+      flex: 1;
+      min-width: 0;
+      appearance: none;
+      background: var(--card-inner);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      cursor: pointer;
+    }
+    .session-select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(99, 164, 255, 0.2);
+    }
+
     .btn-row {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
     }
+
     button {
       cursor: pointer;
-      border: 1px solid var(--border);
-      background: #252b36;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
       color: var(--text);
-      padding: 7px 12px;
-      border-radius: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
       font-size: 12px;
       font-weight: 600;
-      transition: all 0.15s ease;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
     }
-    button:hover { filter: brightness(1.12); }
-    button.primary { background: #2667ff; border-color: #3f7bff; color: #fff; flex: 1; }
-    button.success { background: #1f8a52; border-color: #2fb36c; color: #fff; flex: 1; }
-    button.danger { background: #b92b2b; border-color: #e04848; color: #fff; width: 100%; }
-    button.ghost { background: transparent; color: var(--muted); }
-    .kv {
-      display: grid;
-      grid-template-columns: 78px 1fr;
-      gap: 4px 8px;
-      font-size: 12px;
+    button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    button.primary {
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      border-color: rgba(96, 165, 250, 0.55);
+      color: #fff;
+      flex: 1;
     }
-    .k { color: var(--muted); }
-    .v { color: var(--text); word-break: break-word; }
-    .progress-bar {
-      height: 7px;
-      background: #262c38;
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 8px 0 4px;
+    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+    button.success {
+      background: linear-gradient(135deg, #16804b, #22a062);
+      border-color: rgba(56, 211, 133, 0.5);
+      color: #fff;
+      width: 100%;
     }
-    .progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #4b8bff, #38c97a);
-      transition: width 0.25s ease;
+    button.danger {
+      background: linear-gradient(135deg, #a62626, #c93333);
+      border-color: rgba(245, 101, 101, 0.55);
+      color: #fff;
+      width: 100%;
     }
-    .step-box {
-      background: #161920;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 10px;
-      margin-top: 8px;
+    button.warn-outline {
+      border-color: rgba(245, 189, 65, 0.5);
+      color: var(--warn);
+      background: var(--warn-bg);
     }
-    .switch-line {
+    button.ghost {
+      background: transparent;
+      color: var(--muted);
+    }
+    button.flex1 { flex: 1; }
+
+    .escape-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 6px;
+      margin-top: 9px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--card-inner);
+      border: 1px dashed var(--border-strong);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .escape-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .copy-chip {
+      padding: 2px 7px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 70px 1fr;
+      gap: 5px 10px;
+      font-size: 12px;
+      align-items: baseline;
+    }
+    .k { color: var(--muted); }
+    .v { color: var(--text); word-break: break-word; min-width: 0; }
+
+    .progress-wrap {
+      margin-top: 10px;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 5px;
+      gap: 8px;
+    }
+    .progress-bar {
+      height: 7px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #3b82f6, #38d385);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .current-box {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      background: var(--card-inner);
+      border: 1px solid rgba(99, 164, 255, 0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .current-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .current-section {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .current-goal {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .current-std {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .verify-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+
+    .plan-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .sec-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sec-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 2px 2px 0;
+    }
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.02);
+      font-size: 12px;
+    }
+    .step-item.current {
+      background: rgba(99, 164, 255, 0.1);
+      border-color: rgba(99, 164, 255, 0.35);
+    }
+    .step-item.done { color: var(--muted); }
+    .step-item.skipped { color: var(--warn); opacity: 0.85; }
+    .step-icon {
+      width: 16px;
+      text-align: center;
+      flex-shrink: 0;
+      font-weight: 700;
+    }
+    .step-item.done .step-icon { color: var(--ok); }
+    .step-item.current .step-icon { color: var(--accent); }
+    .step-item.skipped .step-icon { color: var(--warn); }
+    .step-item.pending .step-icon { color: var(--dim); }
+    .step-text {
+      flex: 1;
+      min-width: 0;
+      word-break: break-word;
+    }
+    .step-ev {
+      font-size: 10px;
+      color: var(--dim);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      flex-shrink: 0;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
       padding: 4px 0;
     }
+    .switch-label {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .switch-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      transition: background 0.18s ease;
+    }
+    .toggle-slider::before {
+      content: "";
+      position: absolute;
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.18s ease;
+    }
+    .toggle-switch input:checked + .toggle-slider {
+      background: var(--ok);
+    }
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(16px);
+    }
+
     .tip {
       font-size: 11px;
       color: var(--muted);
       margin-top: 6px;
     }
+
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="title">🎓 教练模式控制台</div>
-    <span id="statusBadge" class="badge off">已关闭</span>
-  </div>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🎓</span>
+        <span class="brand-title">教练模式 · Coach Mode</span>
+      </div>
+      <span id="connPill" class="conn-pill">
+        <span class="conn-dot"></span>
+        <span id="connText">连接中</span>
+      </span>
+    </header>
 
-  <div class="card">
-    <div class="card-title">双保险总开关</div>
-    <div class="btn-row" style="margin-bottom:8px;">
-      <button id="toggleSessionBtn" class="primary" onclick="toggleSession()">开启当前会话教练模式</button>
-      <button class="ghost" onclick="resetSession()">重置进度</button>
-    </div>
-    <button id="globalKillBtn" class="danger" onclick="toggleGlobalKill()">🛑 全局紧急熔断：立刻关闭全部教练模式</button>
-    <div class="tip">口令逃生：对话中直接说「关闭教练模式」或 `/coach off`，钩子会在模型运行前直接物理关闭开关。</div>
-  </div>
+    <section id="statusBanner" class="status-banner">
+      <div class="status-main">
+        <div class="status-heading">
+          <span class="pulse-dot"></span>
+          <span id="statusTitle">正在读取状态…</span>
+        </div>
+        <div id="statusSub" class="status-sub">默认关闭 · 零侵入</div>
+      </div>
+      <span id="guardPill" class="pill">写守卫待命</span>
+    </section>
 
-  <div class="card">
-    <div class="card-title">当前学习进度</div>
-    <div class="kv">
-      <div class="k">会话 ID</div><div class="v" id="sid">-</div>
-      <div class="k">当前阶段</div><div class="v" id="phase">-</div>
-      <div class="k">学习工具</div><div class="v" id="toolName">-</div>
-      <div class="k">学习目标</div><div class="v" id="goal">-</div>
-      <div class="k">支撑等级</div><div class="v" id="support">-</div>
-      <div class="k">本步失败</div><div class="v" id="fails">0</div>
-    </div>
-    <div class="progress-bar"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
-    <div class="tip" id="progressText">尚未建立计划</div>
-    <div id="stepBox" class="step-box" style="display:none;">
-      <div style="font-weight:700;margin-bottom:4px;" id="curSection"></div>
-      <div id="curGoal"></div>
-      <div class="tip" id="curStd"></div>
-    </div>
-  </div>
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">会话控制与熔断总开关</span>
+        <span id="sessionCountPill" class="pill hidden"></span>
+      </div>
 
-  <div class="card">
-    <div class="card-title">核查与安全设置</div>
-    <div class="switch-line">
-      <span>允许窗口截图核查（screenshot）</span>
-      <input type="checkbox" id="chkShot" onchange="toggleShot()" />
-    </div>
-    <div class="tip">默认关闭；文件写守卫（PreToolUse）仅在教练模式开启时拦阻 AI 代改文件。</div>
+      <div id="sessionRow" class="session-row hidden">
+        <select id="sessionSelect" class="session-select" aria-label="选择会话"></select>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button id="toggleSessionBtn" class="primary" type="button">开启当前会话教练模式</button>
+        <button id="resetBtn" class="ghost" type="button">重置进度</button>
+      </div>
+
+      <button id="globalKillBtn" class="danger" type="button">🛑 全局紧急熔断：立刻关闭全部教练模式</button>
+
+      <div class="escape-bar">
+        <span>口令逃生：</span>
+        <div class="escape-chips">
+          <button class="copy-chip" type="button" data-copy="/coach off">/coach off</button>
+          <button class="copy-chip" type="button" data-copy="关闭教练模式">关闭教练模式</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">学习进度与步骤看板</span>
+        <span id="supportBadge" class="pill accent">支撑等级 · 自动</span>
+      </div>
+
+      <div class="kv">
+        <div class="k">会话 ID</div><div class="v" id="sid">-</div>
+        <div class="k">当前阶段</div><div class="v" id="phase">-</div>
+        <div class="k">学习工具</div><div class="v" id="toolName">未设定</div>
+        <div class="k">学习目标</div><div class="v" id="goal">未设定</div>
+        <div class="k">本步失败</div><div class="v" id="fails">0</div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="progressText">尚未建立学习计划</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
+      </div>
+
+      <div id="currentBox" class="current-box hidden">
+        <div class="current-box-head">
+          <span id="curSection" class="current-section"></span>
+          <span id="curEvidence" class="pill"></span>
+        </div>
+        <div id="curGoal" class="current-goal"></div>
+        <div id="curStd" class="current-std"></div>
+        <div id="verifyRow" class="verify-row"></div>
+      </div>
+
+      <div id="planList" class="plan-list hidden"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">核查与安全设置</span>
+        <span id="versionLabel" class="pill">v1.1.0</span>
+      </div>
+      <div class="switch-row">
+        <div class="switch-label">
+          <span>允许窗口截图核查（screenshot）</span>
+          <span class="switch-sub">仅限 Windows 局部窗口抓取，默认关闭</span>
+        </div>
+        <label class="toggle-switch" aria-label="允许窗口截图核查">
+          <input type="checkbox" id="chkShot" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="tip">PreToolUse 文件写守卫仅在教练模式激活时生效，关闭或触发全局熔断后立即解除。</div>
+    </section>
   </div>
 
   <script>
-    let latest = null;
-    const SUPPORT_LABEL = { 1: '1 级 · 放手', 2: '2 级 · 给要点', 3: '3 级 · 手把手' };
+    const EVIDENCE_TEXT = {
+      file: '文件核查',
+      command: '命令核查',
+      screen: '截图核查',
+      user_artifact: '用户工质',
+      none: '人工确认',
+    };
 
-    async function api(path, body) {
+    const STATUS_ICON = {
+      done: '✓',
+      current: '▶',
+      skipped: '⏭',
+      pending: '○',
+    };
+
+    let latest = null;
+    let selectedSessionId = '';
+    let resetArmedUntil = 0;
+    let resetTimer = null;
+    let busy = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function setConnection(online) {
+      const pill = $('connPill');
+      const txt = $('connText');
+      pill.className = online ? 'conn-pill online' : 'conn-pill offline';
+      txt.textContent = online ? '已连接' : '连接中断';
+    }
+
+    async function api(endpoint, body) {
       const opts = body === undefined
-        ? { method: 'GET' }
-        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-      const res = await fetch(path, opts);
-      return await res.json();
+        ? { method: 'GET', cache: 'no-store' }
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            cache: 'no-store',
+          };
+      const res = await fetch(endpoint, opts);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+      return json;
+    }
+
+    function createPill(text, cls = '') {
+      const span = document.createElement('span');
+      span.className = cls ? `pill ${cls}` : 'pill';
+      span.textContent = text;
+      return span;
+    }
+
+    function renderSessionSelector(data) {
+      const row = $('sessionRow');
+      const select = $('sessionSelect');
+      const countPill = $('sessionCountPill');
+      const sessions = Array.isArray(data.recentSessions) ? data.recentSessions : [];
+      const currentId = data.session?.id || 'default';
+
+      const list = sessions.some((s) => s.id === currentId)
+        ? sessions
+        : [{ id: currentId, enabled: data.session?.enabled, eventCount: data.session?.eventCount || 0 }, ...sessions];
+
+      if (list.length > 1) {
+        row.classList.remove('hidden');
+        countPill.classList.remove('hidden');
+        countPill.textContent = `${list.length} 个会话`;
+      } else {
+        row.classList.add('hidden');
+        countPill.classList.add('hidden');
+      }
+
+      select.textContent = '';
+      for (const s of list) {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        const shortId = s.id.length > 18 ? `${s.id.slice(0, 14)}…` : s.id;
+        const mark = s.enabled ? '● ON ' : '○ OFF';
+        opt.textContent = `${mark} | ${shortId} (${s.eventCount || 0} 条记录)`;
+        if (s.id === currentId) opt.selected = true;
+        select.appendChild(opt);
+      }
+    }
+
+    function renderPlanList(sections) {
+      const container = $('planList');
+      container.textContent = '';
+      if (!Array.isArray(sections) || sections.length === 0) {
+        container.classList.add('hidden');
+        return;
+      }
+      container.classList.remove('hidden');
+
+      for (const sec of sections) {
+        const group = document.createElement('div');
+        group.className = 'sec-group';
+
+        const title = document.createElement('div');
+        title.className = 'sec-title';
+        title.textContent = `${sec.index + 1}. ${sec.title}`;
+        group.appendChild(title);
+
+        for (const step of sec.steps || []) {
+          const item = document.createElement('div');
+          item.className = `step-item ${step.status || 'pending'}`;
+
+          const icon = document.createElement('span');
+          icon.className = 'step-icon';
+          icon.textContent = STATUS_ICON[step.status] || '○';
+
+          const text = document.createElement('span');
+          text.className = 'step-text';
+          text.textContent = step.goal || '(未命名步骤)';
+
+          const ev = document.createElement('span');
+          ev.className = 'step-ev';
+          ev.textContent = EVIDENCE_TEXT[step.evidence] || step.evidence || '';
+
+          item.appendChild(icon);
+          item.appendChild(text);
+          item.appendChild(ev);
+          group.appendChild(item);
+        }
+
+        container.appendChild(group);
+      }
+    }
+
+    function renderVerification(verif) {
+      const row = $('verifyRow');
+      row.textContent = '';
+      if (!verif) return;
+
+      if (verif.checkCount > 0 && verif.latestCheck) {
+        const ok = verif.latestCheck.ok;
+        row.appendChild(createPill(
+          ok ? `取证成功 (${verif.latestCheck.kind})` : `取证未通过 (${verif.latestCheck.kind})`,
+          ok ? 'ok' : 'danger',
+        ));
+      } else {
+        row.appendChild(createPill('待取证', ''));
+      }
+
+      if (verif.latestVerdict) {
+        const v = verif.latestVerdict.verdict;
+        const cls = v === '通过' ? 'ok' : v === '不通过' ? 'danger' : 'warn';
+        row.appendChild(createPill(`核查结论：${v}`, cls));
+      }
     }
 
     function render(data) {
       latest = data;
-      const badge = document.getElementById('statusBadge');
-      const toggleBtn = document.getElementById('toggleSessionBtn');
-      const killBtn = document.getElementById('globalKillBtn');
+      selectedSessionId = data.session?.id || selectedSessionId;
+      setConnection(true);
+
+      const banner = $('statusBanner');
+      const statusTitle = $('statusTitle');
+      const statusSub = $('statusSub');
+      const guardPill = $('guardPill');
+      const toggleBtn = $('toggleSessionBtn');
+      const killBtn = $('globalKillBtn');
 
       if (data.settings.globalDisabled) {
-        badge.className = 'badge killed';
-        badge.textContent = '已全局熔断';
+        banner.className = 'status-banner killed';
+        statusTitle.textContent = '全局紧急熔断已开启';
+        statusSub.textContent = '所有会话的教练模式与文件写守卫均已强制关闭';
+        guardPill.className = 'pill danger';
+        guardPill.textContent = '写守卫已熔断';
         killBtn.textContent = '✅ 解除全局熔断（恢复允许开启）';
         killBtn.className = 'success';
+      } else if (data.active && data.state.paused) {
+        banner.className = 'status-banner paused';
+        statusTitle.textContent = '教练模式已暂停';
+        statusSub.textContent = data.state.pauseNote
+          ? `暂停备注：${data.state.pauseNote}`
+          : '等待说「继续」以恢复当前步骤（已有证据保留）';
+        guardPill.className = 'pill warn';
+        guardPill.textContent = '写守卫生效中';
+        killBtn.textContent = '🛑 全局紧急熔断：立刻关闭全部教练模式';
+        killBtn.className = 'danger';
       } else if (data.active) {
-        badge.className = 'badge on';
-        badge.textContent = '教练模式运行中';
+        banner.className = 'status-banner active';
+        statusTitle.textContent = '教练模式运行中';
+        statusSub.textContent = `阶段：${data.state.phaseLabel} · 严格一次一步与取证核查`;
+        guardPill.className = 'pill ok';
+        guardPill.textContent = '写守卫已启用';
         killBtn.textContent = '🛑 全局紧急熔断：立刻关闭全部教练模式';
         killBtn.className = 'danger';
       } else {
-        badge.className = 'badge off';
-        badge.textContent = '正常猫猫模式（已关闭）';
+        banner.className = 'status-banner';
+        statusTitle.textContent = '正常模式（教练已关闭）';
+        statusSub.textContent = '零侵入状态：不拦写文件、不注入状态块';
+        guardPill.className = 'pill';
+        guardPill.textContent = '写守卫待命';
         killBtn.textContent = '🛑 全局紧急熔断：立刻关闭全部教练模式';
         killBtn.className = 'danger';
       }
 
+      toggleBtn.disabled = Boolean(data.settings.globalDisabled && !data.session.enabled);
       if (data.session.enabled) {
         toggleBtn.textContent = '关闭当前会话教练模式';
-        toggleBtn.className = 'ghost';
+        toggleBtn.className = 'ghost flex1';
       } else {
         toggleBtn.textContent = '开启当前会话教练模式';
         toggleBtn.className = 'primary';
       }
 
-      document.getElementById('sid').textContent = (data.session.id || '-').slice(0, 12);
-      document.getElementById('phase').textContent = `${data.state.phaseLabel} (${data.state.phase})`;
-      document.getElementById('toolName').textContent = data.state.toolName || '未设定';
-      document.getElementById('goal').textContent = data.state.currentGoal || data.state.originalGoal || '未设定';
-      document.getElementById('support').textContent = SUPPORT_LABEL[data.state.supportLevel] || '自动';
-      document.getElementById('fails').textContent = String(data.state.failureCount || 0);
-      document.getElementById('chkShot').checked = Boolean(data.settings.screenshotEnabled);
+      renderSessionSelector(data);
+
+      $('sid').textContent = data.session.id || '-';
+      $('phase').textContent = `${data.state.phaseLabel} (${data.state.phase})`;
+      $('toolName').textContent = data.state.toolName || '未设定';
+      $('goal').textContent = data.state.currentGoal || data.state.originalGoal || '未设定';
+      $('fails').textContent = String(data.state.failureCount || 0);
+      $('chkShot').checked = Boolean(data.settings.screenshotEnabled);
+      if (data.version) $('versionLabel').textContent = `v${data.version}`;
+
+      const sup = data.state.support;
+      const supBadge = $('supportBadge');
+      if (sup && sup.level) {
+        supBadge.textContent = `支撑 ${sup.level} 级 · ${sup.name}`;
+        supBadge.title = sup.guidance || '';
+        supBadge.className = sup.level === 3 ? 'pill warn' : sup.level === 1 ? 'pill ok' : 'pill accent';
+      } else {
+        supBadge.textContent = '支撑等级 · 自动';
+        supBadge.className = 'pill accent';
+      }
 
       const total = data.state.totalSteps || 0;
-      const done = (data.state.completedSteps || 0) + (data.state.skippedSteps || 0);
+      const done = data.state.doneSteps ?? ((data.state.completedSteps || 0) + (data.state.skippedSteps || 0));
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-      document.getElementById('progressFill').style.width = `${pct}%`;
-      document.getElementById('progressText').textContent = total > 0
-        ? `进度 ${done}/${total} 步（已完成 ${data.state.completedSteps}，跳过 ${data.state.skippedSteps}）`
+      $('progressFill').style.width = `${pct}%`;
+      $('progressPct').textContent = `${pct}%`;
+      $('progressText').textContent = total > 0
+        ? `进度 ${done}/${total} 步（通过 ${data.state.completedSteps}，跳过 ${data.state.skippedSteps}）`
         : '尚未建立学习计划';
 
-      const box = document.getElementById('stepBox');
-      if (data.state.currentStep) {
-        box.style.display = 'block';
-        document.getElementById('curSection').textContent = `【${data.state.currentSection}】第 ${data.state.stepIndex + 1} 步`;
-        document.getElementById('curGoal').textContent = data.state.currentStep.goal;
-        document.getElementById('curStd').textContent = `合格标准：${data.state.currentStep.standard}`;
+      const curBox = $('currentBox');
+      if (data.state.currentStep && data.state.phase !== 'COMPLETE') {
+        curBox.classList.remove('hidden');
+        $('curSection').textContent = `【${data.state.currentSection || '当前板块'}】第 ${data.state.stepIndex + 1} 步`;
+        const ev = data.state.currentStep.evidence || 'none';
+        $('curEvidence').textContent = `证据：${EVIDENCE_TEXT[ev] || ev}`;
+        $('curEvidence').className = 'pill accent';
+        $('curGoal').textContent = data.state.currentStep.goal || '';
+        $('curStd').textContent = `合格标准：${data.state.currentStep.standard || '—'}`;
+        renderVerification(data.state.currentVerification);
       } else {
-        box.style.display = 'none';
+        curBox.classList.add('hidden');
       }
+
+      renderPlanList(data.state.sections);
+    }
+
+    function stateQuery() {
+      return selectedSessionId ? `/api/state?session_id=${encodeURIComponent(selectedSessionId)}` : '/api/state';
     }
 
     async function refresh() {
+      if (busy) return;
       try {
-        const data = await api('/api/state');
+        const data = await api(stateQuery());
         if (data && data.ok) render(data);
-      } catch {}
+      } catch {
+        setConnection(false);
+      }
     }
 
-    async function toggleSession() {
+    async function runAction(fn) {
+      busy = true;
+      try {
+        const data = await fn();
+        if (data && data.ok) render(data);
+      } catch {
+        setConnection(false);
+      } finally {
+        busy = false;
+      }
+    }
+
+    $('toggleSessionBtn').addEventListener('click', () => {
       if (!latest) return;
-      const data = await api('/api/toggle', { enabled: !latest.session.enabled });
-      if (data && data.ok) render(data);
-    }
+      runAction(() => api('/api/toggle', {
+        session_id: selectedSessionId || undefined,
+        enabled: !latest.session.enabled,
+      }));
+    });
 
-    async function toggleGlobalKill() {
+    $('globalKillBtn').addEventListener('click', () => {
       if (!latest) return;
-      const data = await api('/api/global-kill', { globalDisabled: !latest.settings.globalDisabled });
-      if (data && data.ok) render(data);
-    }
+      runAction(() => api('/api/global-kill', {
+        session_id: selectedSessionId || undefined,
+        globalDisabled: !latest.settings.globalDisabled,
+      }));
+    });
 
-    async function toggleShot() {
-      const checked = document.getElementById('chkShot').checked;
-      const data = await api('/api/settings', { screenshotEnabled: checked });
-      if (data && data.ok) render(data);
-    }
+    $('chkShot').addEventListener('change', () => {
+      const checked = $('chkShot').checked;
+      runAction(() => api('/api/settings', {
+        session_id: selectedSessionId || undefined,
+        screenshotEnabled: checked,
+      }));
+    });
 
-    async function resetSession() {
-      const data = await api('/api/reset', {});
-      if (data && data.ok) render(data);
-    }
+    $('resetBtn').addEventListener('click', () => {
+      const btn = $('resetBtn');
+      const now = Date.now();
+      if (now > resetArmedUntil) {
+        resetArmedUntil = now + 4000;
+        btn.textContent = '确认重置？';
+        btn.className = 'warn-outline';
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          resetArmedUntil = 0;
+          btn.textContent = '重置进度';
+          btn.className = 'ghost';
+        }, 4100);
+        return;
+      }
+      resetArmedUntil = 0;
+      if (resetTimer) clearTimeout(resetTimer);
+      btn.textContent = '重置进度';
+      btn.className = 'ghost';
+      runAction(() => api('/api/reset', { session_id: selectedSessionId || undefined }));
+    });
+
+    $('sessionSelect').addEventListener('change', (ev) => {
+      selectedSessionId = ev.target.value || '';
+      runAction(() => api('/api/switch', { session_id: selectedSessionId }));
+    });
+
+    document.querySelectorAll('.copy-chip').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        const orig = btn.textContent;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          }
+          btn.textContent = '✓ 已复制';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        } catch {
+          btn.textContent = orig;
+        }
+      });
+    });
 
     refresh();
     setInterval(refresh, 2500);

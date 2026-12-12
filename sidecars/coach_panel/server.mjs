@@ -4,10 +4,23 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { CoachStore } from '../../lib/store.mjs';
 import { computeCoachState } from '../../lib/host-adapter.mjs';
-import { currentStep, phaseLabel } from '../../upstream/core/machine.js';
+import {
+  checksFor,
+  currentStep,
+  effectiveSinceBack,
+  phaseLabel,
+  verificationsFor,
+} from '../../upstream/core/machine.js';
+import { openPause } from '../../upstream/core/pause.js';
+import { progressStats } from '../../upstream/core/summary.js';
+import { supportLevel } from '../../upstream/core/support.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML_FILE = path.join(__dirname, 'index.html');
+const SERVICE_VERSION = '1.1.0';
+const MAX_BODY_BYTES = 64 * 1024;
+const STARTED_AT = Date.now();
+
 const store = new CoachStore();
 
 function readHtml() {
@@ -18,29 +31,80 @@ function summarizeSession(sid) {
   const settings = store.getSettings();
   const { sess, state } = computeCoachState(store, sid);
   const cur = currentStep(state);
-  const sections = Array.isArray(state.sections) ? state.sections : [];
-  let totalSteps = 0;
-  let completedSteps = 0;
-  let skippedSteps = 0;
-  for (let si = 0; si < sections.length; si += 1) {
-    const steps = sections[si]?.steps || [];
-    for (let ti = 0; ti < steps.length; ti += 1) {
-      totalSteps += 1;
+  const plan = Array.isArray(state.plan) ? state.plan : [];
+  const stats = progressStats(state);
+  const support = supportLevel(state);
+  const activePause = openPause(state);
+
+  const effectiveSkips = new Set(
+    effectiveSinceBack(state, state.skips ?? []).map((sk) => sk.stepKey),
+  );
+
+  const sections = plan.map((sec, si) => {
+    const rawSteps = Array.isArray(sec?.steps) ? sec.steps : [];
+    const steps = rawSteps.map((step, ti) => {
       const key = `${si}:${ti}`;
-      if (state.skips?.some((sk) => sk.stepKey === key)) {
-        skippedSteps += 1;
-      } else if (
-        state.phase === 'COMPLETE' ||
-        si < state.sectionIndex ||
-        (si === state.sectionIndex && ti < state.stepIndex)
-      ) {
-        completedSteps += 1;
-      }
-    }
+      const stepVerifs = effectiveSinceBack(state, verificationsFor(state, key));
+      const latestVerif = stepVerifs.length > 0 ? stepVerifs[stepVerifs.length - 1] : null;
+      const stepChecks = effectiveSinceBack(state, checksFor(state, key));
+      const isPassed = latestVerif?.verdict === '通过';
+      const isSkipped = !isPassed && effectiveSkips.has(key);
+      const isCurrent = state.phase !== 'COMPLETE' && si === state.sectionIndex && ti === state.stepIndex;
+
+      let status = 'pending';
+      if (isPassed) status = 'done';
+      else if (isSkipped) status = 'skipped';
+      else if (isCurrent) status = 'current';
+
+      return {
+        key,
+        index: ti,
+        goal: String(step?.goal || ''),
+        standard: String(step?.standard || ''),
+        evidence: String(step?.evidence || 'none'),
+        status,
+        failedAttempts: Number(step?.failedAttempts) || 0,
+        checkCount: stepChecks.length,
+        latestVerdict: latestVerif?.verdict || null,
+      };
+    });
+
+    return {
+      index: si,
+      title: String(sec?.section || `板块 ${si + 1}`),
+      steps,
+    };
+  });
+
+  let currentVerification = null;
+  if (cur) {
+    const curChecks = effectiveSinceBack(state, checksFor(state, cur.key));
+    const curVerifs = effectiveSinceBack(state, verificationsFor(state, cur.key));
+    const latestCheck = curChecks.length > 0 ? curChecks[curChecks.length - 1] : null;
+    const latestVerif = curVerifs.length > 0 ? curVerifs[curVerifs.length - 1] : null;
+    currentVerification = {
+      checkCount: curChecks.length,
+      latestCheck: latestCheck
+        ? {
+            ok: Boolean(latestCheck.ok),
+            kind: String(latestCheck.kind || ''),
+            target: String(latestCheck.target || ''),
+            detail: String(latestCheck.detail || '').slice(0, 180),
+          }
+        : null,
+      latestVerdict: latestVerif
+        ? {
+            verdict: String(latestVerif.verdict || ''),
+            reason: String(latestVerif.reason || '').slice(0, 180),
+            evidenceRef: String(latestVerif.evidenceRef || ''),
+          }
+        : null,
+    };
   }
 
   return {
     ok: true,
+    version: SERVICE_VERSION,
     settings,
     active: !settings.globalDisabled && Boolean(sess.enabled),
     session: {
@@ -53,34 +117,64 @@ function summarizeSession(sid) {
     state: {
       phase: state.phase,
       phaseLabel: phaseLabel(state.phase),
+      paused: state.phase === 'PAUSED',
+      pauseNote: activePause?.pause?.note || '',
       toolName: state.toolName || '',
+      userLevel: state.userLevel || '',
+      difficulty: state.difficulty || '',
       originalGoal: state.originalGoal || '',
       currentGoal: state.currentGoal || '',
       goalMode: state.goalMode || 'learn',
       sectionIndex: state.sectionIndex,
       stepIndex: state.stepIndex,
-      totalSections: sections.length,
-      totalSteps,
-      completedSteps,
-      skippedSteps,
-      failureCount: state.failureCount || 0,
-      supportLevel: state.supportLevel ?? null,
+      totalSections: plan.length,
+      totalSteps: stats?.total ?? 0,
+      completedSteps: stats?.passed ?? 0,
+      skippedSteps: stats?.skipped ?? 0,
+      doneSteps: stats?.done ?? 0,
+      remainingSteps: stats?.remaining ?? 0,
+      failureCount: stats?.failed ?? 0,
+      researchCount: stats?.research ?? 0,
+      supportLevel: support.level,
+      support: {
+        level: support.level,
+        name: support.name,
+        guidance: support.guidance,
+        reason: support.reason,
+      },
       currentSection: cur?.section?.section || '',
       currentStep: cur?.step
         ? {
+            key: cur.key,
             goal: cur.step.goal,
+            action: cur.step.action || '',
+            expected: cur.step.expected || '',
             standard: cur.step.standard,
             evidence: cur.step.evidence,
+            check: cur.step.check || null,
+            failedAttempts: Number(cur.step.failedAttempts) || 0,
           }
         : null,
+      currentVerification,
+      sections,
     },
-    recentSessions: store.listSessions().slice(0, 8).map((s) => ({
+    recentSessions: store.listSessions().slice(0, 12).map((s) => ({
       id: s.id,
       enabled: Boolean(s.enabled),
       cwd: s.cwd || '',
       updatedAt: s.updatedAt || '',
       eventCount: Array.isArray(s.events) ? s.events.length : 0,
     })),
+  };
+}
+
+function handleHealth() {
+  return {
+    ok: true,
+    status: 'healthy',
+    service: 'agy-coach-mode',
+    version: SERVICE_VERSION,
+    uptimeMs: Date.now() - STARTED_AT,
   };
 }
 
@@ -111,8 +205,69 @@ function handleSettings(data = {}) {
 
 function handleReset(data = {}) {
   const sid = store.resolveSessionId(data.session_id);
-  store.resetSession(sid, { keepEnabled: false });
+  store.resetSession(sid, { keepEnabled: Boolean(data.keepEnabled) });
   return summarizeSession(sid);
+}
+
+function handleSwitchSession(data = {}) {
+  const sid = store.resolveSessionId(data.session_id);
+  const sess = store.loadSession(sid);
+  if (data.session_id && String(data.session_id).trim()) {
+    store.touchCurrentSession(sess.id, sess.cwd);
+  }
+  return summarizeSession(sess.id);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+    let rejected = false;
+
+    req.on('data', (chunk) => {
+      if (rejected) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        rejected = true;
+        const err = new Error('Payload too large');
+        err.statusCode = 413;
+        reject(err);
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (rejected) return;
+      const text = Buffer.concat(chunks).toString('utf8').trim();
+      if (!text) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          const err = new Error('Request body must be a JSON object');
+          err.statusCode = 400;
+          reject(err);
+          return;
+        }
+        resolve(parsed);
+      } catch {
+        const err = new Error('Invalid JSON payload');
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+
+    req.on('error', (err) => {
+      if (rejected) return;
+      rejected = true;
+      err.statusCode = 400;
+      reject(err);
+    });
+  });
 }
 
 let SidecarApp = null;
@@ -127,55 +282,94 @@ const isSidecarEnv = Boolean(
   process.env.ANTIGRAVITY_LS_ADDRESS &&
   process.env.ANTIGRAVITY_CSRF_TOKEN &&
   process.env.ANTIGRAVITY_SIDECAR_WEB_PORT &&
-  SidecarApp
+  SidecarApp,
 );
 
 if (isSidecarEnv) {
   const app = new SidecarApp();
   app.page('/', () => readHtml());
+  app.api('/api/health', handleHealth, 'GET');
   app.api('/api/state', handleGetState, 'GET');
   app.api('/api/toggle', handleToggleSession, 'POST');
   app.api('/api/global-kill', handleGlobalKill, 'POST');
   app.api('/api/settings', handleSettings, 'POST');
   app.api('/api/reset', handleReset, 'POST');
+  app.api('/api/switch', handleSwitchSession, 'POST');
   await app.run();
   console.log('[agy-coach-mode sidecar] registered and running');
 } else {
-  const port = Number(process.env.PORT) || 8793;
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
+  const rawPort = process.env.PORT;
+  const port = rawPort !== undefined && rawPort !== '' && Number.isFinite(Number(rawPort))
+    ? Number(rawPort)
+    : 8793;
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
     const sendJson = (code, obj) => {
-      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+      if (res.writableEnded) return;
+      res.writeHead(code, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
       res.end(JSON.stringify(obj));
     };
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(readHtml());
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/api/state') {
-      return sendJson(200, handleGetState(Object.fromEntries(url.searchParams)));
-    }
-    if (req.method === 'POST') {
-      let body = '';
-      req.on('data', (c) => { body += c; });
-      req.on('end', () => {
-        try {
-          const data = JSON.parse(body || '{}');
-          if (url.pathname === '/api/toggle') return sendJson(200, handleToggleSession(data));
-          if (url.pathname === '/api/global-kill') return sendJson(200, handleGlobalKill(data));
-          if (url.pathname === '/api/settings') return sendJson(200, handleSettings(data));
-          if (url.pathname === '/api/reset') return sendJson(200, handleReset(data));
-          sendJson(404, { error: 'Not found' });
-        } catch (e) {
-          sendJson(400, { error: e.message });
+
+    try {
+      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(readHtml());
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        sendJson(200, handleHealth());
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/state') {
+        sendJson(200, handleGetState(Object.fromEntries(url.searchParams)));
+        return;
+      }
+
+      if (req.method === 'POST') {
+        const postRoutes = {
+          '/api/toggle': handleToggleSession,
+          '/api/global-kill': handleGlobalKill,
+          '/api/settings': handleSettings,
+          '/api/reset': handleReset,
+          '/api/switch': handleSwitchSession,
+        };
+        const handler = postRoutes[url.pathname];
+        if (!handler) {
+          sendJson(404, { ok: false, error: 'Not found' });
+          return;
         }
-      });
-      return;
+        const data = await readJsonBody(req);
+        sendJson(200, handler(data));
+        return;
+      }
+
+      sendJson(404, { ok: false, error: 'Not found' });
+    } catch (err) {
+      const code = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      sendJson(code, { ok: false, error: err?.message || 'Internal server error' });
     }
-    sendJson(404, { error: 'Not found' });
   });
+
   server.listen(port, '127.0.0.1', () => {
-    console.log(`[agy-coach-mode sidecar] standalone listening at http://127.0.0.1:${port}`);
+    const addr = server.address();
+    const boundPort = typeof addr === 'object' && addr ? addr.port : port;
+    console.log(`[agy-coach-mode sidecar] standalone listening at http://127.0.0.1:${boundPort}`);
   });
+
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
